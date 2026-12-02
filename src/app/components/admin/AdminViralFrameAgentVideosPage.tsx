@@ -116,6 +116,9 @@ interface AgentVideo {
   // drag & drop di grid ini. NULL untuk baris di Sampah (trashed_at terisi) —
   // tidak relevan, dan diisi ulang otomatis saat video dipulihkan.
   urutan_kirim: number | null;
+  /** Nomor & kode angle dari Upload Studio (migrasi 0067). null = video lama. */
+  angle_no: number | null;
+  angle_code: string | null;
 }
 
 function mediaUrl(key: string) {
@@ -1032,6 +1035,12 @@ export default function AdminViralFrameAgentVideosPage() {
                           <div className="text-[11px] text-[#94A3B8] flex items-center gap-1.5 flex-wrap">
                             <span>{v.kode_listing}</span>
                             <span>·</span>
+                            {v.angle_code && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 font-semibold font-mono"
+                                title="Nomor angle dari Upload Studio">
+                                {v.angle_code}
+                              </span>
+                            )}
                             <span className="px-1.5 py-0.5 rounded-full bg-gray-100 text-[#64748B] font-semibold">{RATIO_LABEL[ratio]}</span>
                             {statusProperti && (
                               <span className={`px-1.5 py-0.5 rounded-full font-semibold text-white ${statusProperti === 'sold' ? 'bg-red-500' : 'bg-[#1565C0]'}`}>

@@ -18,6 +18,8 @@ import { resolveCloudinaryByCloudName, cloudNameDariUrl } from '../../../../_lib
 import { hapusAsetVideo } from '../../../../_lib/videoStorage.js';
 import { logServerError } from '../../../../_lib/logError.js';
 import { sqlSudahTerkirim } from '../../../../_lib/jadwalOtomatis.js';
+import { angleSah, kodeAngle, periksaCaptionAkhir } from '../../../../_lib/captionStudio.js';
+import { isUniqueErr } from '../../../../_lib/kodeSeq.js';
 
 const SELECT_COLS = `
   v.id, v.character_id, v.property_id, v.caption, v.hashtags,
@@ -27,6 +29,8 @@ const SELECT_COLS = `
   v.status, v.scheduled_at, v.posted_at,
   v.post_url, v.platform_targets, v.trashed_at, v.created_at,
   v.views, v.likes, v.gaya, v.metrics_updated_at,
+  -- Nomor angle dari Upload Studio (migrasi 0067). NULL untuk video lama.
+  v.angle_no, v.angle_code,
   c.nama AS character_nama, c.foto_url AS character_foto_url,
   -- Produsen pertama bila video pernah dipindah antar agent (migrasi 0058).
   -- Talent di video = agent ini, bukan pemilik antrean sekarang. Butuh
@@ -234,6 +238,20 @@ export async function onRequestPost(context) {
   // kalau kosong, video tetap tercatat tapi masuk kelompok '(tanpa gaya)'.
   const gaya = typeof body.gaya === 'string' ? body.gaya.slice(0, 100) || null : null;
 
+  // Upload Studio (migrasi 0067): nomor angle opsional. Bila dikirim, caption
+  // WAJIB sudah tersusun sesuai aturan captionStudio.js — browser memakai fungsi
+  // yang sama, jadi penolakan di sini hanya terjadi bila klien dilewati.
+  // Panel "Upload video manual" lama tidak mengirim angle_no dan tetap bebas.
+  let angleNo = null;
+  let angleCode = null;
+  if (body.angle_no != null) {
+    angleNo = Number(body.angle_no);
+    if (!angleSah(angleNo)) return jsonError('angle_no harus bilangan bulat 1–9999', 422);
+    angleCode = kodeAngle(angleNo);
+    const masalah = periksaCaptionAkhir(caption, angleNo);
+    if (masalah.length > 0) return jsonError(`Caption ${angleCode} belum sesuai: ${masalah.join('; ')}`, 422);
+  }
+
   const character = await env.DB.prepare('SELECT id FROM viralframe_characters WHERE id = ?').bind(characterId).first().catch(() => null);
   if (!character) return jsonError('Karakter tidak ditemukan', 404);
   const property = await env.DB.prepare('SELECT id FROM properties WHERE id = ?').bind(propertyId).first().catch(() => null);
@@ -249,11 +267,18 @@ export async function onRequestPost(context) {
   try {
     const res = await env.DB.prepare(
       `INSERT INTO viralframe_agent_videos
-        (character_id, property_id, caption, hashtags, cloudinary_public_id, cloudinary_url, cloudinary_name, storage, r2_key, poster_url, resource_type, duration_sec, bytes, format, width, height, gaya, urutan_kirim)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(characterId, propertyId, caption, hashtags, cloudinaryPublicId, cloudinaryUrl, cloudinaryName, storage, r2Key, posterUrl, resourceType, durationSec, bytes, format, width, height, gaya, urutanKirim).run();
-    return jsonOk({ id: res.meta?.last_row_id }, 201);
+        (character_id, property_id, caption, hashtags, cloudinary_public_id, cloudinary_url, cloudinary_name, storage, r2_key, poster_url, resource_type, duration_sec, bytes, format, width, height, gaya, urutan_kirim, angle_no, angle_code)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(characterId, propertyId, caption, hashtags, cloudinaryPublicId, cloudinaryUrl, cloudinaryName, storage, r2Key, posterUrl, resourceType, durationSec, bytes, format, width, height, gaya, urutanKirim, angleNo, angleCode).run();
+    return jsonOk({ id: res.meta?.last_row_id, angle_code: angleCode }, 201);
   } catch (err) {
+    // Angle dobel (index unik 0067): bukan kegagalan sistem, jadi TIDAK masuk
+    // error_logs — tapi file yang barusan diunggah tetap yatim, jadi dibersihkan.
+    if (angleNo != null && isUniqueErr(err)) {
+      try { await hapusAsetVideo(env, { storage, r2_key: r2Key, cloudinary_public_id: cloudinaryPublicId, cloudinary_name: cloudinaryName, resource_type: resourceType }); }
+      catch (e) { console.error('[vf agent-videos] cleanup angle dobel', e.message); }
+      return jsonError(`${angleCode} untuk properti ini sudah ada — muat ulang Upload Studio supaya nomor angle berikutnya terbaca.`, 409);
+    }
     console.error('[vf agent-videos] insert', err.message);
     // Dicatat ke error_logs, bukan cuma console.error — kegagalan INSERT di sini
     // TIDAK terlihat di mana pun sebelumnya, sehingga pelanggaran constraint

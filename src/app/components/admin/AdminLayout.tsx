@@ -4,7 +4,7 @@ import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
 import {
   LayoutDashboard, List, Users, LogOut, Menu, X, Bell, Shield,
   FileText, Star, BookOpen, Briefcase, Image, Settings, MapPin, AlertTriangle,
-  ChevronLeft, ChevronRight, UserSquare2, TrendingUp,
+  ChevronLeft, ChevronRight, UserSquare2, TrendingUp, UploadCloud,
 } from 'lucide-react';
 
 interface AdminUser {
@@ -157,6 +157,8 @@ export default function AdminLayout() {
     // dipakai (0 dari 1.369 video agent lewat sana). /admin/viralframe kini
     // dialihkan ke Konten Agent (routes/admin/viralframe.tsx).
     { to: '/admin/viralframe/agent-videos', label: 'Konten Agent', icon: UserSquare2, end: false, badge: 0 },
+    // Upload Studio (2026-12-02): kartu properti → video + caption → antrean agent utama.
+    { to: '/admin/upload-studio', label: 'Upload Studio', icon: UploadCloud, end: false, badge: 0 },
     { to: '/admin/viralframe/performa', label: 'Performa Konten', icon: TrendingUp, end: false, badge: 0 },
     { to: '/admin/leads', label: 'Leads', icon: Users, end: false, badge: leadsBadge },
     { to: '/admin/testimoni', label: 'Testimoni', icon: Star, end: false, badge: 0 },

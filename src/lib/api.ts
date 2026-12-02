@@ -967,6 +967,57 @@ export async function deleteBlogPost(id: number) {
   return apiFetch<{ success: boolean }>(`/admin/blog/${id}`, { method: 'DELETE' });
 }
 
+// ─── Upload Studio (2026-12-02) ──────────────────────────────────────────────
+
+/** Satu properti dari GET /api/admin/properties — hanya field yang dipakai Upload Studio. */
+export interface PropertiStudio {
+  id: number;
+  kode_listing: string;
+  title: string;
+  jenis_properti: string;
+  tujuan: string;
+  harga: number | null;
+  harga_sewa_tahun: number | null;
+  nego: number | null;
+  kecamatan: string | null;
+  kabupaten: string | null;
+  provinsi: string | null;
+  status_publish: string;
+  status_sold: number | null;
+  badge_premium: number | null;
+  badge_featured: number | null;
+  badge_hot: number | null;
+  properti_pilihan: number | null;
+  /** Key R2 foto sampul (property-photos/…), bukan URL. */
+  cover_url: string | null;
+}
+
+/** GET /api/admin/properties — daftar lengkap untuk grid Upload Studio. */
+export async function getPropertiStudio() {
+  return apiFetch<{ properties: PropertiStudio[]; total: number; truncated: boolean }>('/admin/properties');
+}
+
+export interface RingkasanStudio {
+  property_id: number;
+  /** Video aktif (bukan Sampah) properti ini di SEMUA agent. */
+  jumlah_video: number;
+  /** Nomor angle terbesar yang pernah dipakai (termasuk Sampah). 0 = belum ada. */
+  angle_terakhir: number;
+}
+
+/** GET /api/admin/viralframe/upload-studio — agent tujuan + ringkasan per properti. */
+export async function getRingkasanStudio() {
+  return apiFetch<{ tujuan: { id: number; nama: string } | null; ringkasan: RingkasanStudio[] }>('/admin/viralframe/upload-studio');
+}
+
+/** POST /api/admin/viralframe/upload-studio/caption — caption + 5 hashtag AI, dicek rotasinya di server. */
+export async function generateCaptionStudio(body: { property_id: number; angle_no?: number; hindari?: string[] }) {
+  return apiFetch<{ isi: string; peringatan: string[]; masih_mirip: boolean; provider: string | null }>(
+    '/admin/viralframe/upload-studio/caption',
+    { method: 'POST', body: JSON.stringify(body) },
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // RE-EXPORT formatRupiah agar komponen tidak perlu import dari dua tempat.
 // ⚠️ Sumbernya ./format, BUKAN data/mockData: re-export dari mockData dulu

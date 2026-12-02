@@ -16,6 +16,7 @@
 // (lihat catatKegagalanPlatform di jadwalOtomatis.js).
 
 import { logServerError } from './logError.js';
+import { judulYoutube } from './captionStudio.js';
 
 /**
  * Timeout untuk panggilan MEMBUAT POST (Buffer & Zernio).
@@ -260,9 +261,14 @@ export async function callBufferCreatePost({ apiKey, channelId, assetUrl, dueAt,
   // "Instagram posts require a type (post, story, or reel)". Pelajarannya:
   // provider berbeda per platform per akun berarti sebuah jalur bisa mati total
   // sementara semua metrik terlihat hijau.
+  //
+  // Judul YouTube lewat judulYoutube() (2026-12-02), bukan lagi caption.slice(0,95)
+  // mentah: caption kini diawali kode angle + baris Lokasi/WhatsApp, sehingga
+  // judulnya jadi "AGL-021 Lokasi : 📍…". Sudah terjadi pada 81 video sebelum
+  // Upload Studio ada. Aturannya di captionStudio.js, satu sumber dengan Upload Studio.
   const metadata =
     platform === 'youtube'
-      ? { youtube: { title: (caption || 'Video Properti').slice(0, 95), categoryId: YOUTUBE_DEFAULT_CATEGORY_ID } }
+      ? { youtube: { title: judulYoutube(caption), categoryId: YOUTUBE_DEFAULT_CATEGORY_ID } }
       : platform === 'instagram'
         ? { instagram: { type: INSTAGRAM_POST_TYPE, shouldShareToFeed: INSTAGRAM_SHARE_TO_FEED } }
         : null;

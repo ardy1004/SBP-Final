@@ -133,6 +133,32 @@ const PNG_MINI = 'data:image/webp;base64,' + Buffer.from('\x89PNG\r\n\x1a\nxxxx'
 const BESAR = 'data:image/webp;base64,' + Buffer.alloc(2 * 1024 * 1024 + 10, 0x52).toString('base64');
 let mediaUji;
 const envMedia = (ada, override) => { mediaUji = mediaPencatat(ada); return { ...env(override), MEDIA: mediaUji }; };
+
+// ─── Upload Studio (2026-12-02) ──────────────────────────────────────────────
+// Caption sah disusun dengan fungsi yang SAMA dengan browser, jadi skenario ini
+// ikut gagal bila aturan captionStudio.js dan validasi server berselisih.
+const { susunCaption } = await import(pathToFileURL(path.join(ROOT, 'functions/_lib/captionStudio.js')).href);
+const CAPTION_STUDIO_SAH = susunCaption({
+  angleNo: 21, properti: { kecamatan: 'Kasihan', kabupaten: 'Kabupaten Bantul', provinsi: 'Daerah Istimewa Yogyakarta' },
+  isi: 'Rumah asri siap huni 🏡 #RumahBantul #RumahJogja #JualRumah #RumahAsri #PropertiJogja',
+});
+const BODY_VIDEO_STUDIO = { character_id: 20, property_id: 1025, storage: 'r2', r2_key: 'agent-videos/uji-gate.mp4', cloudinary_url: 'https://media.salambumi.xyz/agent-videos/uji-gate.mp4' };
+// COALESCE(MAX(urutan_kirim)) di D1 nyata selalu mengembalikan satu baris.
+const FIXTURE_URUTAN = { 'from viralframe_agent_videos': [{ maxUrutan: 0 }] };
+let r2Dihapus = [];
+// INSERT menabrak index unik (property_id, angle_no) — pesan persis gaya D1.
+function dbUnikGagal(override) {
+  const db = buatDB(override);
+  return {
+    ...db,
+    prepare: (sql) => {
+      const s = db.prepare(sql);
+      if (!/insert into viralframe_agent_videos/i.test(sql)) return s;
+      const gagal = { ...s, bind: () => gagal, run: async () => { throw new Error('D1_ERROR: UNIQUE constraint failed: viralframe_agent_videos.property_id, viralframe_agent_videos.angle_no: SQLITE_CONSTRAINT'); } };
+      return gagal;
+    },
+  };
+}
 const SKENARIO = [
   { file: 'performa.js', fn: 'onRequestGet', nama: 'GET /performa',
     ctx: () => ({ request: req('https://x/performa?hari=30', undefined, 'GET'), env: env() }) },
@@ -219,6 +245,26 @@ const SKENARIO = [
       'property-photos/640/baru-d.webp': 'v' }), VIRALFRAME_PURGE_SECRET: 'uji-gate' } }),
     cek: async () => JSON.stringify(mediaUji.log.delete.filter(k => k.startsWith('property-photos/')).sort())
       === JSON.stringify(['property-photos/640/c.webp', 'property-photos/c.webp']) },
+  // ─── Upload Studio (2026-12-02, migrasi 0067) ───────────────────────────────
+  { file: 'upload-studio/index.js', fn: 'onRequestGet', nama: 'GET /upload-studio → agent utama + angle terakhir', status: 200,
+    ctx: () => ({ env: env({
+      'from settings where key in': [{ key: 'viralframe_akun_utama', value: '20' }],
+      'from viralframe_agent_videos': [{ property_id: 1025, jumlah_video: 3, angle_terakhir: 20 }],
+    }) }),
+    cek: async (r) => { const j = await r.json(); return j.data.tujuan?.id === 20 && j.data.ringkasan[0]?.angle_terakhir === 20; } },
+  { file: 'upload-studio/caption.js', fn: 'onRequestPost', nama: 'POST /upload-studio/caption tanpa API key → 422', status: 422,
+    ctx: () => ({ request: req('https://x/caption', { property_id: 1025, angle_no: 21, hindari: ['Caption lama #a #b #c #d #e'] }), env: env() }) },
+  { file: 'agent-videos/index.js', fn: 'onRequestPost', nama: 'POST /agent-videos ber-angle, caption sah → 201 AGL-021', status: 201,
+    ctx: () => ({ request: req('https://x/agent-videos', { ...BODY_VIDEO_STUDIO, angle_no: 21, caption: CAPTION_STUDIO_SAH }), env: env(FIXTURE_URUTAN) }),
+    cek: async (r) => (await r.json()).data?.angle_code === 'AGL-021' },
+  { file: 'agent-videos/index.js', fn: 'onRequestPost', nama: 'POST /agent-videos ber-angle, kode tak cocok → 422', status: 422,
+    ctx: () => ({ request: req('https://x/agent-videos', { ...BODY_VIDEO_STUDIO, angle_no: 22, caption: CAPTION_STUDIO_SAH }), env: env(FIXTURE_URUTAN) }) },
+  { file: 'agent-videos/index.js', fn: 'onRequestPost', nama: 'POST /agent-videos angle dobel → 409 + file R2 dibersihkan', status: 409,
+    ctx: () => { r2Dihapus = []; return { request: req('https://x/agent-videos', { ...BODY_VIDEO_STUDIO, angle_no: 21, caption: CAPTION_STUDIO_SAH }),
+      env: { ...env(), DB: dbUnikGagal(FIXTURE_URUTAN), VIDEO: { delete: async (k) => { r2Dihapus.push(k); } } } }; },
+    cek: async () => r2Dihapus.includes(BODY_VIDEO_STUDIO.r2_key) },
+  { file: 'agent-videos/index.js', fn: 'onRequestPost', nama: 'POST /agent-videos tanpa angle (panel lama) tetap bebas → 201', status: 201,
+    ctx: () => ({ request: req('https://x/agent-videos', { ...BODY_VIDEO_STUDIO, caption: 'bebas tanpa hashtag' }), env: env(FIXTURE_URUTAN) }) },
 ];
 
 async function bagian1() {
